@@ -129,7 +129,7 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 export function drawPatch(ctx: CanvasRenderingContext2D, it: DialogueItem) {
   if (!it.isPlaced || !it.patchColor) return
   ctx.fillStyle = it.patchColor
-  const grow = 2
+  const grow = it.cleanOnly ? 0 : 2
   if (it.markerType === 'bubble' || it.markerType === 'small') {
     roundRect(ctx, it.box.x - grow, it.box.y - grow, it.box.w + grow * 2, it.box.h + grow * 2, Math.min(it.box.w, it.box.h) * 0.3)
     ctx.fill()

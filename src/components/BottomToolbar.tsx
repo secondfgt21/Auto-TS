@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { Brush, FileText, List, Pipette, ScanText, Sparkles, Stamp, Type, Undo2, Plus } from 'lucide-react'
+import { Brush, Eraser, FileText, List, Pipette, ScanText, Sparkles, Stamp, Type, Undo2, Plus } from 'lucide-react'
 import { AINZ_FONTS, QUICK_PRESET_IDS, getPreset, resolveStyle } from '../config/ainzRules'
 import type { CanvasTool } from './ComicCanvas'
 import type { DialogueItem, MarkerType, PageChunk } from '../types'
 
 export interface ToolbarProps {
+  mode: 'replace' | 'clean'
+  onModeChange: (m: 'replace' | 'clean') => void
   originalText: string
   replaceText: string
   onOriginalChange: (v: string) => void
@@ -52,6 +54,7 @@ export default function BottomToolbar(p: ToolbarProps) {
   const [tab, setTab] = useState<TabId>('input')
   const sel = p.items.find((i) => i.id === p.selectedId)
   const match = p.countOriginal === p.countReplace
+  const clean = p.mode === 'clean'
   const unplaced = p.items.filter((i) => !i.isPlaced).length
 
   return (
@@ -76,6 +79,17 @@ export default function BottomToolbar(p: ToolbarProps) {
       <div className="min-h-0 flex-1 overflow-y-auto p-3" style={{ touchAction: 'pan-y' }}>
         {tab === 'input' && (
           <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-1 rounded-lg bg-zinc-950 p-1 text-xs">
+              {([['replace', 'Ganti Teks (Clean + Typeset)'], ['clean', 'Hapus Teks Balon (Clean Raw)']] as const).map(([m, l]) => (
+                <button
+                  key={m}
+                  onClick={() => p.onModeChange(m)}
+                  className={`rounded-md px-2 py-2 leading-tight ${p.mode === m ? 'bg-indigo-600 text-white' : 'text-zinc-400'}`}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-400">
               <span>
                 <b className="text-zinc-200">-</b> balon · <b className="text-zinc-200">[</b> kotak ·{' '}
@@ -99,9 +113,9 @@ export default function BottomToolbar(p: ToolbarProps) {
                 ))}
               </select>
             )}
-            <div className="grid grid-cols-2 gap-2">
+            <div className={`grid gap-2 ${clean ? 'grid-cols-1' : 'grid-cols-2'}`}>
               <label className="text-xs text-zinc-400">
-                Teks Asli (dengan Penanda)
+                {clean ? 'Teks Raw (di Gambar)' : 'Teks Asli (dengan Penanda)'}
                 <textarea
                   value={p.originalText}
                   onChange={(e) => p.onOriginalChange(e.target.value)}
@@ -109,7 +123,7 @@ export default function BottomToolbar(p: ToolbarProps) {
                   className="mt-1 h-28 w-full resize-none rounded-lg border border-zinc-800 bg-zinc-950 p-2 text-sm text-zinc-100 outline-none focus:border-indigo-500"
                 />
               </label>
-              <label className="text-xs text-zinc-400">
+              {!clean && <label className="text-xs text-zinc-400">
                 Teks Replace (dengan Penanda)
                 <textarea
                   value={p.replaceText}
@@ -117,14 +131,16 @@ export default function BottomToolbar(p: ToolbarProps) {
                   placeholder={'- halo\n[ narasi\n< teks layar'}
                   className="mt-1 h-28 w-full resize-none rounded-lg border border-zinc-800 bg-zinc-950 p-2 text-sm text-zinc-100 outline-none focus:border-indigo-500"
                 />
-              </label>
+              </label>}
             </div>
             <div
               className={`rounded-lg px-3 py-1.5 text-xs ${
-                match ? 'bg-emerald-950 text-emerald-300' : 'bg-amber-950 text-amber-300'
+                match || clean ? 'bg-emerald-950 text-emerald-300' : 'bg-amber-950 text-amber-300'
               }`}
             >
-              {match
+              {clean
+                ? `${p.countOriginal} segmen teks raw siap dihapus`
+                : match
                 ? `Cocok: ${p.countOriginal} segmen di kedua kolom`
                 : `Selisih: Teks Asli ${p.countOriginal} segmen, Teks Replace ${p.countReplace} segmen`}
             </div>
@@ -145,8 +161,17 @@ export default function BottomToolbar(p: ToolbarProps) {
                 disabled={!p.hasImage || p.scanning || p.countOriginal === 0}
                 className={`${btn} flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-500`}
               >
-                <ScanText size={16} /> Auto-Scan Lokal (Offline)
+                <ScanText size={16} /> {clean ? 'Auto-Hapus Teks Raw (Offline)' : 'Auto-Scan Lokal (Offline)'}
               </button>
+              {clean ? (
+                <button
+                  onClick={() => p.onToolChange(p.tool === 'cleanTap' ? 'select' : 'cleanTap')}
+                  disabled={!p.hasImage}
+                  className={`${btn} flex items-center justify-center gap-1.5 ${p.tool === 'cleanTap' ? 'bg-violet-600' : 'bg-zinc-800'}`}
+                >
+                  <Eraser size={16} /> {p.tool === 'cleanTap' ? 'Ketuk balon untuk hapus…' : 'Mode Ketuk Hapus Balon'}
+                </button>
+              ) : (
               <button
                 onClick={() => p.onToolChange(p.tool === 'stamp' ? 'select' : 'stamp')}
                 disabled={!p.hasImage || p.items.length === 0}
@@ -156,6 +181,7 @@ export default function BottomToolbar(p: ToolbarProps) {
               >
                 <Stamp size={16} /> {p.tool === 'stamp' ? `Ketuk Balon (${unplaced} antre)` : 'Mode Ketuk Balon'}
               </button>
+              )}
             </div>
           </div>
         )}
@@ -336,6 +362,7 @@ export default function BottomToolbar(p: ToolbarProps) {
                 <div className="mb-1 flex flex-wrap items-center gap-1 text-[10px]">
                   <span className="text-zinc-500">#{i + 1}</span>
                   <span className="rounded bg-indigo-900 px-1.5 py-0.5 text-indigo-200">{BADGE[it.markerType]}</span>
+                  {it.cleanOnly && <span className="rounded bg-rose-900 px-1.5 py-0.5 text-rose-200">Hapus</span>}
                   {it.connectedGroupId !== undefined && <span className="rounded bg-violet-900 px-1.5 py-0.5 text-violet-200">Dempet</span>}
                   <span className={`rounded px-1.5 py-0.5 ${it.isPlaced ? 'bg-emerald-900 text-emerald-200' : 'bg-amber-900 text-amber-200'}`}>
                     {it.isPlaced ? 'Terpasang' : 'Belum'}

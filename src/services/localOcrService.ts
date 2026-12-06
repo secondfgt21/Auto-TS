@@ -1,6 +1,7 @@
 import { createWorker } from 'tesseract.js'
 import type { Box, DialogueItem } from '../types'
 import { sampleDominantColor } from '../utils/canvasRender'
+import { expandInterior } from '../utils/bubbleDetect'
 
 interface OcrLine {
   text: string
@@ -133,6 +134,10 @@ export async function scanImage(
         y: Math.max(0, b.y - padY),
         w: Math.min(image.naturalWidth, b.w + padX * 2),
         h: Math.min(image.naturalHeight, b.h + padY * 2),
+      }
+      if (it.cleanOnly && it.markerType !== 'outside') {
+        const r = expandInterior(image, b)
+        return { ...it, box: r.box, isPlaced: true, patchColor: r.color }
       }
       return {
         ...it,

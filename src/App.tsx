@@ -3,8 +3,9 @@ import { Download, Eye, EyeOff, ImagePlus, Maximize } from 'lucide-react'
 import ComicCanvas, { type CanvasTool, type ComicCanvasHandle } from './components/ComicCanvas'
 import BottomToolbar from './components/BottomToolbar'
 import type { Box, DialogueItem, InpaintStroke } from './types'
-import { SAMPLE_ORIGINAL, SAMPLE_REPLACE, buildDialogue, getPageText, parseScript, splitPages } from './utils/scriptParser'
+import { SAMPLE_ORIGINAL, SAMPLE_REPLACE, buildCleanDialogue, buildDialogue, getPageText, parseScript, splitPages } from './utils/scriptParser'
 import { downloadHD } from './utils/canvasRender'
+import { detectBubble } from './utils/bubbleDetect'
 import { scanImage } from './services/localOcrService'
 
 export default function App() {
@@ -13,6 +14,7 @@ export default function App() {
   const [imageName, setImageName] = useState('chisaweb')
   const [originalText, setOriginalText] = useState('')
   const [replaceText, setReplaceText] = useState('')
+  const [mode, setMode] = useState<'replace' | 'clean'>('replace')
   const [page, setPage] = useState<number | null>(null)
   const [items, setItems] = useState<DialogueItem[]>([])
   const [strokes, setStrokes] = useState<InpaintStroke[]>([])
@@ -35,18 +37,28 @@ export default function App() {
   const countOriginal = useMemo(() => parseScript(origPageText).length, [origPageText])
   const countReplace = useMemo(() => parseScript(replPageText).length, [replPageText])
 
-  // Bangun ulang daftar dialog saat skrip berubah, pertahankan posisi yang sudah terpasang.
+  // Bangun ulang daftar dialog saat skrip/mode berubah, pertahankan posisi terpasang dan item manual.
   useEffect(() => {
-    setItems((prev) =>
-      buildDialogue(origPageText, replPageText).map((n) => {
+    const clean = mode === 'clean'
+    setItems((prev) => {
+      const built = clean ? buildCleanDialogue(origPageText) : buildDialogue(origPageText, replPageText)
+      const merged = built.map((n) => {
         const old = prev[n.index]
-        if (old && old.originalText === n.originalText && old.markerType === n.markerType) {
+        if (
+          old &&
+          !/^[mt]-/.test(old.id) &&
+          !!old.cleanOnly === clean &&
+          old.originalText === n.originalText &&
+          old.markerType === n.markerType
+        ) {
           return { ...n, id: old.id, box: old.box, isPlaced: old.isPlaced, patchColor: old.patchColor, styleId: old.styleId, fontId: old.fontId, lineHeight: old.lineHeight, fontSize: old.fontSize, align: old.align, color: old.color, stroke: old.stroke }
         }
         return n
-      }),
-    )
-  }, [origPageText, replPageText])
+      })
+      const manual = prev.filter((i) => /^[mt]-/.test(i.id) && !!i.cleanOnly === clean)
+      return [...merged, ...manual]
+    })
+  }, [origPageText, replPageText, mode])
 
   const onUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0]
@@ -84,8 +96,10 @@ export default function App() {
       const rest = res.items.length - res.matched
       setMessage(
         rest === 0
-          ? `Selesai: ${res.matched} teks terpasang otomatis.`
-          : `Selesai: ${res.matched} terpasang, ${rest} belum terdeteksi. Gunakan Mode Ketuk Balon untuk sisanya.`,
+          ? mode === 'clean'
+            ? `Selesai: ${res.matched} teks raw dihapus otomatis.`
+            : `Selesai: ${res.matched} teks terpasang otomatis.`
+          : `Selesai: ${res.matched} ${mode === 'clean' ? 'terhapus' : 'terpasang'}, ${rest} belum terdeteksi. Gunakan ${mode === 'clean' ? 'Mode Ketuk Hapus Balon' : 'Mode Ketuk Balon'} untuk sisanya.`,
       )
     } catch (err) {
       setMessage(`Pemindaian gagal: ${err instanceof Error ? err.message : 'kesalahan tidak diketahui'}`)
@@ -97,7 +111,7 @@ export default function App() {
   const stamp = (box: Box, color: string) => {
     const next = items.find((i) => !i.isPlaced)
     if (!next) {
-      setMessage('Semua teks sudah terpasang.')
+      setMessage(mode === 'clean' ? 'Semua balon sudah dibersihkan.' : 'Semua teks sudah terpasang.')
       setTool('select')
       return
     }
@@ -109,8 +123,34 @@ export default function App() {
     setSelectedId(next.id)
     if (items.filter((i) => !i.isPlaced).length <= 1) {
       setTool('select')
-      setMessage('Semua teks sudah terpasang.')
+      setMessage(mode === 'clean' ? 'Semua balon sudah dibersihkan.' : 'Semua teks sudah terpasang.')
     }
+  }
+
+  const cleanTap = (x: number, y: number) => {
+    if (!image) return
+    const r = detectBubble(image, x, y, 0.02)
+    const it: DialogueItem = {
+      id: `t-${Date.now()}`,
+      index: items.length,
+      markerType: 'bubble',
+      originalText: '',
+      replaceText: '',
+      cleanOnly: true,
+      box: r.box,
+      isPlaced: true,
+      styleId: 'biasa',
+      fontId: '',
+      lineHeight: 0,
+      fontSize: 0,
+      align: 'center',
+      color: '#000000',
+      stroke: 'auto',
+      patchColor: r.color,
+    }
+    setItems((prev) => [...prev, it])
+    setSelectedId(it.id)
+    setMessage('Teks raw pada balon dihapus. Ketuk balon lain atau geser kotak untuk menyesuaikan.')
   }
 
   const addText = () => {
@@ -206,10 +246,16 @@ export default function App() {
             setTool('brush')
           }}
           onStamp={stamp}
+          onCleanTap={cleanTap}
         />
       </main>
       <section className="min-h-0" style={{ flex: '1 1 0' }}>
         <BottomToolbar
+          mode={mode}
+          onModeChange={(m) => {
+            setMode(m)
+            setTool('select')
+          }}
           originalText={originalText}
           replaceText={replaceText}
           onOriginalChange={setOriginalText}

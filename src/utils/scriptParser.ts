@@ -89,6 +89,11 @@ export function getPageText(input: string, pageNumber: number | null): string {
   return pages.find((p) => p.number === pageNumber)?.text ?? ''
 }
 
+/** Mode Hapus Teks Balon: hanya Teks Raw, tanpa teks pengganti. */
+export function buildCleanDialogue(rawInput: string): DialogueItem[] {
+  return buildDialogue(rawInput, '').map((i) => ({ ...i, cleanOnly: true }))
+}
+
 /** Pasangkan Teks Asli dan Teks Replace berdasarkan indeks urut menjadi daftar dialog. */
 export function buildDialogue(originalInput: string, replaceInput: string): DialogueItem[] {
   const o = parseScript(originalInput)

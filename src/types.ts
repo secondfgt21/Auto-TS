@@ -19,6 +19,8 @@ export interface DialogueItem {
   /** Kotak dalam piksel gambar asli */
   box: Box
   isPlaced: boolean
+  /** Mode Hapus Teks Balon: hanya render tambalan bersih tanpa teks baru */
+  cleanOnly?: boolean
   /** ID preset gaya Ainz */
   styleId: string
   /** Penimpaan font ('' = ikut preset) */
