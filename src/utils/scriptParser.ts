@@ -11,7 +11,8 @@ export interface ParsedSegment {
   groupTotal?: number
 }
 
-const PAGE_RE = /^\s*===\s*(?:GAMBAR|HALAMAN|PAGE)\s*(\d+)\s*===\s*$/i
+/** Pemisah halaman toleran: `=== GAMBAR 1===`, `==GAMBAR 2 ==`, dst. */
+const PAGE_RE = /^={2,}\s*GAMBAR\s*(\d+)\s*={2,}$/i
 
 /** Pisahkan input menjadi potongan per halaman bila ada `=== GAMBAR N ===`. */
 export function splitPages(input: string): PageChunk[] {
@@ -19,7 +20,7 @@ export function splitPages(input: string): PageChunk[] {
   const chunks: PageChunk[] = []
   let current: PageChunk | null = null
   for (const line of lines) {
-    const m = line.match(PAGE_RE)
+    const m = line.trim().match(PAGE_RE)
     if (m) {
       current = { label: `Gambar ${m[1]}`, number: parseInt(m[1], 10), text: '' }
       chunks.push(current)
@@ -81,6 +82,21 @@ export function parseScript(input: string): ParsedSegment[] {
   }
   return result
 }
+
+/**
+ * Ambil bagian skrip untuk halaman bernomor `pageNumber`.
+ * Tanpa header `=== GAMBAR N ===`, seluruh skrip hanya berlaku untuk halaman aktif.
+ */
+export function scriptForPage(input: string, pageNumber: number, activePageNumber: number): string {
+  const chunks = splitPages(input)
+  if (chunks.length === 0) return pageNumber === activePageNumber ? input : ''
+  return chunks
+    .filter((c) => c.number === pageNumber)
+    .map((c) => c.text)
+    .join('\n')
+}
+
+export const hasPageHeaders = (input: string): boolean => splitPages(input).length > 0
 
 /** Ambil teks untuk halaman tertentu (atau seluruh teks bila tanpa pemisah). */
 export function getPageText(input: string, pageNumber: number | null): string {

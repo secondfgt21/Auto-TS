@@ -48,3 +48,16 @@ export interface PageChunk {
   number: number
   text: string
 }
+
+/** Satu halaman komik beserta data kerjanya sendiri */
+export interface ComicPage {
+  id: string
+  pageNumber: number
+  fileName: string
+  imageUrl: string
+  width: number
+  height: number
+  items: DialogueItem[]
+  strokes: InpaintStroke[]
+  isScanned: boolean
+}

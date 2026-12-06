@@ -218,20 +218,28 @@ export function renderScene(
   items.forEach((it) => drawText(ctx, it))
 }
 
-export async function downloadHD(img: HTMLImageElement, items: DialogueItem[], strokes: InpaintStroke[], name = 'chisaweb') {
+/** Render halaman pada resolusi asli 1:1 menjadi PNG (menunggu font termuat dulu). */
+export async function renderPageBlob(img: HTMLImageElement, items: DialogueItem[], strokes: InpaintStroke[]): Promise<Blob> {
   await ensureFonts()
   const c = document.createElement('canvas')
   c.width = img.naturalWidth
   c.height = img.naturalHeight
   const ctx = c.getContext('2d')
-  if (!ctx) return
+  if (!ctx) throw new Error('Kanvas tidak tersedia di perangkat ini.')
   renderScene(ctx, img, items, strokes, false)
-  c.toBlob((blob) => {
-    if (!blob) return
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = `${name}-hd.png`
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000)
-  }, 'image/png')
+  return new Promise<Blob>((resolve, reject) =>
+    c.toBlob((b) => (b ? resolve(b) : reject(new Error('Gagal membuat berkas PNG.'))), 'image/png'),
+  )
+}
+
+export function saveBlob(blob: Blob, fileName: string) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = fileName
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000)
+}
+
+export async function downloadHD(img: HTMLImageElement, items: DialogueItem[], strokes: InpaintStroke[], fileName = 'gambar-1.png') {
+  saveBlob(await renderPageBlob(img, items, strokes), fileName)
 }

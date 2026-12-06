@@ -2,7 +2,14 @@ import { useState } from 'react'
 import { Brush, Eraser, FileText, List, Pipette, ScanText, Sparkles, Stamp, Type, Undo2, Plus } from 'lucide-react'
 import { AINZ_FONTS, QUICK_PRESET_IDS, getPreset, resolveStyle } from '../config/ainzRules'
 import type { CanvasTool } from './ComicCanvas'
-import type { DialogueItem, MarkerType, PageChunk } from '../types'
+import type { DialogueItem, MarkerType } from '../types'
+
+export interface PageSummary {
+  number: number
+  lines: number
+  placed: number
+  scanned: boolean
+}
 
 export interface ToolbarProps {
   mode: 'replace' | 'clean'
@@ -12,12 +19,14 @@ export interface ToolbarProps {
   onOriginalChange: (v: string) => void
   onReplaceChange: (v: string) => void
   onSample: () => void
-  pages: PageChunk[]
-  page: number | null
-  onPageChange: (n: number) => void
+  pageSummaries: PageSummary[]
+  activeIndex: number
+  pageCount: number
+  onGoPage: (i: number) => void
   countOriginal: number
   countReplace: number
-  onScan: () => void
+  onScanAll: () => void
+  onScanPage: () => void
   scanning: boolean
   progress: number
   progressLabel: string
@@ -47,6 +56,24 @@ const TABS = [
   { id: 'qa', label: 'Daftar Dialog', icon: List },
 ] as const
 type TabId = (typeof TABS)[number]['id']
+
+function PageSwitch({ index, count, onGo }: { index: number; count: number; onGo: (i: number) => void }) {
+  if (count < 2) return null
+  const b = 'rounded-lg bg-zinc-800 px-3 py-2 text-xs active:scale-95 disabled:opacity-30'
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <button className={b} disabled={index === 0} onClick={() => onGo(index - 1)}>
+        &lt; Sebelumnya
+      </button>
+      <span className="text-xs text-zinc-400">
+        Gambar {index + 1} / {count}
+      </span>
+      <button className={b} disabled={index === count - 1} onClick={() => onGo(index + 1)}>
+        Berikutnya &gt;
+      </button>
+    </div>
+  )
+}
 
 const btn = 'rounded-lg px-3 py-2.5 text-sm font-medium active:scale-95 disabled:opacity-40'
 
@@ -100,18 +127,20 @@ export default function BottomToolbar(p: ToolbarProps) {
                 Isi Contoh
               </button>
             </div>
-            {p.pages.length > 0 && (
-              <select
-                value={p.page ?? p.pages[0].number}
-                onChange={(e) => p.onPageChange(parseInt(e.target.value, 10))}
-                className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2 py-2 text-sm"
-              >
-                {p.pages.map((pg) => (
-                  <option key={pg.number} value={pg.number}>
-                    Halaman: {pg.label}
-                  </option>
+            {p.pageSummaries.length > 0 && (
+              <div className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-[11px] text-zinc-400">
+                {p.pageSummaries.map((pg, i) => (
+                  <button
+                    key={pg.number}
+                    onClick={() => p.onGoPage(i)}
+                    className={`mr-2 inline-block py-0.5 ${i === p.activeIndex ? 'font-semibold text-indigo-300' : ''}`}
+                  >
+                    Gambar {pg.number}: {pg.lines} baris
+                    {pg.scanned ? ` ✓${pg.placed}` : ''}
+                    {i < p.pageSummaries.length - 1 ? ' |' : ''}
+                  </button>
                 ))}
-              </select>
+              </div>
             )}
             <div className={`grid gap-2 ${clean ? 'grid-cols-1' : 'grid-cols-2'}`}>
               <label className="text-xs text-zinc-400">
@@ -155,32 +184,37 @@ export default function BottomToolbar(p: ToolbarProps) {
               </div>
             )}
             {p.message && <div className="text-xs text-violet-300">{p.message}</div>}
+            <button
+              onClick={p.onScanAll}
+              disabled={!p.hasImage || p.scanning}
+              className={`${btn} flex w-full items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-500`}
+            >
+              <ScanText size={16} /> {clean ? 'Hapus Teks Semua Gambar (Batch Offline)' : 'Proses Semua Gambar (Batch Offline)'}
+            </button>
             <div className="grid grid-cols-2 gap-2">
               <button
-                onClick={p.onScan}
+                onClick={p.onScanPage}
                 disabled={!p.hasImage || p.scanning || p.countOriginal === 0}
-                className={`${btn} flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-500`}
+                className={`${btn} bg-zinc-800 text-xs`}
               >
-                <ScanText size={16} /> {clean ? 'Auto-Hapus Teks Raw (Offline)' : 'Auto-Scan Lokal (Offline)'}
+                Proses Halaman Ini Saja
               </button>
               {clean ? (
                 <button
                   onClick={() => p.onToolChange(p.tool === 'cleanTap' ? 'select' : 'cleanTap')}
                   disabled={!p.hasImage}
-                  className={`${btn} flex items-center justify-center gap-1.5 ${p.tool === 'cleanTap' ? 'bg-violet-600' : 'bg-zinc-800'}`}
+                  className={`${btn} flex items-center justify-center gap-1.5 text-xs ${p.tool === 'cleanTap' ? 'bg-violet-600' : 'bg-zinc-800'}`}
                 >
                   <Eraser size={16} /> {p.tool === 'cleanTap' ? 'Ketuk balon untuk hapus…' : 'Mode Ketuk Hapus Balon'}
                 </button>
               ) : (
-              <button
-                onClick={() => p.onToolChange(p.tool === 'stamp' ? 'select' : 'stamp')}
-                disabled={!p.hasImage || p.items.length === 0}
-                className={`${btn} flex items-center justify-center gap-1.5 ${
-                  p.tool === 'stamp' ? 'bg-violet-600' : 'bg-zinc-800'
-                }`}
-              >
-                <Stamp size={16} /> {p.tool === 'stamp' ? `Ketuk Balon (${unplaced} antre)` : 'Mode Ketuk Balon'}
-              </button>
+                <button
+                  onClick={() => p.onToolChange(p.tool === 'stamp' ? 'select' : 'stamp')}
+                  disabled={!p.hasImage || p.items.length === 0}
+                  className={`${btn} flex items-center justify-center gap-1.5 text-xs ${p.tool === 'stamp' ? 'bg-violet-600' : 'bg-zinc-800'}`}
+                >
+                  <Stamp size={16} /> {p.tool === 'stamp' ? `Ketuk Balon (${unplaced} antre)` : 'Mode Ketuk Balon'}
+                </button>
               )}
             </div>
           </div>
@@ -352,6 +386,7 @@ export default function BottomToolbar(p: ToolbarProps) {
 
         {tab === 'qa' && (
           <div className="space-y-2">
+            <PageSwitch index={p.activeIndex} count={p.pageCount} onGo={p.onGoPage} />
             {p.items.length === 0 && <p className="text-sm text-zinc-500">Belum ada dialog. Isi teks di tab Input & Scan.</p>}
             {p.items.map((it, i) => (
               <div
@@ -390,6 +425,7 @@ export default function BottomToolbar(p: ToolbarProps) {
                 </div>
               </div>
             ))}
+            <PageSwitch index={p.activeIndex} count={p.pageCount} onGo={p.onGoPage} />
           </div>
         )}
       </div>
