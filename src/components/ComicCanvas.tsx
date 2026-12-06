@@ -1,7 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import type { Box, DialogueItem, InpaintStroke } from '../types'
-import { pickPixel, renderScene, sampleDominantColor } from '../utils/canvasRender'
+import { ensureFonts, pickPixel, renderScene, sampleDominantColor } from '../utils/canvasRender'
 import { detectBubble } from '../utils/bubbleDetect'
 
 export type CanvasTool = 'select' | 'brush' | 'eyedropper' | 'stamp'
@@ -50,6 +50,15 @@ const ComicCanvas = forwardRef<ComicCanvasHandle, Props>(function ComicCanvas(p,
   const liveRect = useRef<Box | null>(null)
   const pinch = useRef<{ dist: number; zoom: number } | null>(null)
   const [, force] = useState(0)
+  const [fontsReady, setFontsReady] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    ensureFonts().then(() => alive && setFontsReady(true))
+    return () => {
+      alive = false
+    }
+  }, [])
 
   const scale = fit * view.zoom
 
@@ -105,7 +114,7 @@ const ComicCanvas = forwardRef<ComicCanvasHandle, Props>(function ComicCanvas(p,
     const ctx = c.getContext('2d')
     if (!ctx) return
     const all = liveStroke.current ? [...strokes, liveStroke.current] : strokes
-    renderScene(ctx, image, items, all, showOriginal)
+    renderScene(ctx, image, fontsReady ? items : items.map((i) => ({ ...i, replaceText: '' })), all, showOriginal)
     if (liveRect.current) {
       ctx.strokeStyle = '#a78bfa'
       ctx.lineWidth = 2 / scale
@@ -123,7 +132,7 @@ const ComicCanvas = forwardRef<ComicCanvasHandle, Props>(function ComicCanvas(p,
       ctx.fillStyle = '#6366f1'
       ctx.fillRect(sel.box.x + sel.box.w - hs / 2, sel.box.y + sel.box.h - hs / 2, hs, hs)
     }
-  }, [image, items, strokes, showOriginal, selectedId, tool, scale])
+  }, [image, items, strokes, showOriginal, selectedId, tool, scale, fontsReady])
 
   useEffect(draw, [draw])
 

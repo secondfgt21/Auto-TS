@@ -19,11 +19,18 @@ export interface DialogueItem {
   /** Kotak dalam piksel gambar asli */
   box: Box
   isPlaced: boolean
+  /** ID preset gaya Ainz */
+  styleId: string
+  /** Penimpaan font ('' = ikut preset) */
+  fontId: string
+  /** Penimpaan line-height (0 = ikut preset) */
+  lineHeight: number
   /** 0 = ukuran otomatis */
   fontSize: number
   align: 'center' | 'left'
   color: string
-  stroke: 'none' | 'white' | 'black'
+  /** 'auto' = ikut preset Ainz */
+  stroke: 'auto' | 'none' | 'white' | 'black'
   /** Warna tambalan penutup teks lama */
   patchColor: string | null
 }

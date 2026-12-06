@@ -2,5 +2,84 @@
 @tailwind components;
 @tailwind utilities;
 
+/* 11 font komik (aturan Ainz) */
+@font-face {
+  font-family: 'CCMightyMouth';
+  src: url('/fonts/CCMightyMouth%20Regular.otf') format('opentype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Sez You';
+  src: url('/fonts/Sez-You-Regular.otf') format('opentype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'SS Rosehip';
+  src: url('/fonts/SS%20Rosehip.otf') format('opentype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Friend Or Foe Tall';
+  src: url('/fonts/Friend%20Or%20Foe%20Tall.otf') format('opentype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Orange Fizz';
+  src: url('/fonts/orangefizz.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Hand Of Sean';
+  src: url('/fonts/Hand%20Of%20Sean%20Regular.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'DK Downward Fall';
+  src: url('/fonts/DK%20Downward%20Fall.otf') format('opentype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'CCUltimatum Italic';
+  src: url('/fonts/CCUltimatum%20Regular%20Italic.otf') format('opentype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'CCPascualFerry';
+  src: url('/fonts/CCPascualFerry.otf') format('opentype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'DK Boarding House III';
+  src: url('/fonts/DK%20Boarding%20House%20III.otf') format('opentype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Crudex';
+  src: url('/fonts/Crudex.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+
 html, body, #root { height: 100dvh; margin: 0; overflow: hidden; overscroll-behavior: none; background: #09090b; }
 body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }

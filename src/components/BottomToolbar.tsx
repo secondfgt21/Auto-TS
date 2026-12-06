@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Brush, FileText, List, Pipette, ScanText, Sparkles, Stamp, Type, Undo2, Plus } from 'lucide-react'
+import { AINZ_FONTS, QUICK_PRESET_IDS, getPreset, resolveStyle } from '../config/ainzRules'
 import type { CanvasTool } from './ComicCanvas'
 import type { DialogueItem, MarkerType, PageChunk } from '../types'
 
@@ -212,6 +213,68 @@ export default function BottomToolbar(p: ToolbarProps) {
                   placeholder="Isi teks balon"
                   className="h-20 w-full resize-none rounded-lg border border-zinc-800 bg-zinc-950 p-2 text-sm outline-none focus:border-indigo-500"
                 />
+                <div>
+                  <div className="mb-1 text-xs text-zinc-400">Preset Cepat (gaya Ainz)</div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {QUICK_PRESET_IDS.map((id) => {
+                      const pr = getPreset(id)
+                      const fam = AINZ_FONTS.find((f) => f.id === pr.fontId)?.family
+                      return (
+                        <button
+                          key={id}
+                          onClick={() => p.onItemChange(sel.id, { styleId: id, fontId: '', lineHeight: 0, stroke: 'auto', fontSize: 0 })}
+                          className={`rounded-lg px-1 py-2 text-[11px] leading-tight active:scale-95 ${
+                            sel.styleId === id ? 'bg-indigo-600' : 'bg-zinc-800'
+                          }`}
+                          style={{ fontFamily: `"${fam}", sans-serif`, fontStyle: pr.italic ? 'italic' : 'normal' }}
+                        >
+                          {pr.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+                <div>
+                  <div className="mb-1 text-xs text-zinc-400">Font Komik (11 Font Ainz)</div>
+                  <div className="grid max-h-36 grid-cols-2 gap-1.5 overflow-y-auto" style={{ touchAction: 'pan-y' }}>
+                    {AINZ_FONTS.map((f) => {
+                      const active = (sel.fontId || getPreset(sel.styleId).fontId) === f.id
+                      return (
+                        <button
+                          key={f.id}
+                          onClick={() => p.onItemChange(sel.id, { fontId: f.id })}
+                          className={`rounded-lg px-2 py-1.5 text-left active:scale-95 ${active ? 'bg-indigo-600' : 'bg-zinc-800'}`}
+                        >
+                          <div className="truncate text-base leading-tight" style={{ fontFamily: `"${f.family}", sans-serif` }}>
+                            Aku Bisa! 123
+                          </div>
+                          <div className="truncate text-[10px] text-zinc-300">
+                            {f.label} · {f.note}
+                          </div>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+                <label className="block text-xs text-zinc-400">
+                  Spasi baris: {(sel.lineHeight || resolveStyle(sel).lineHeight).toFixed(2)}
+                  {sel.lineHeight === 0 ? ' (standar Ainz)' : ''}
+                  <input
+                    type="range"
+                    min={0.7}
+                    max={2}
+                    step={0.05}
+                    value={sel.lineHeight || resolveStyle(sel).lineHeight}
+                    onChange={(e) => p.onItemChange(sel.id, { lineHeight: parseFloat(e.target.value) })}
+                    className="w-full accent-indigo-500"
+                  />
+                  <button
+                    onClick={() => p.onItemChange(sel.id, { lineHeight: 0 })}
+                    className="mt-1 rounded border border-zinc-700 px-2 py-1 text-[11px] text-indigo-300"
+                  >
+                    Kembalikan ke standar Ainz
+                  </button>
+                </label>
                 <label className="block text-xs text-zinc-400">
                   Ukuran font: {sel.fontSize === 0 ? 'Otomatis' : `${sel.fontSize}px`}
                   <input
@@ -245,8 +308,8 @@ export default function BottomToolbar(p: ToolbarProps) {
                     className="h-8 w-12 rounded bg-transparent"
                   />
                 </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {([['none', 'Tanpa Outline'], ['white', 'Outline Putih'], ['black', 'Outline Hitam']] as const).map(([v, l]) => (
+                <div className="grid grid-cols-4 gap-1.5">
+                  {([['auto', 'Ikuti Preset'], ['none', 'Tanpa Outline'], ['white', 'Outline Putih'], ['black', 'Outline Hitam']] as const).map(([v, l]) => (
                     <button
                       key={v}
                       onClick={() => p.onItemChange(sel.id, { stroke: v })}

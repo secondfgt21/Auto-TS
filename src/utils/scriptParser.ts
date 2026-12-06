@@ -1,3 +1,4 @@
+import { DEFAULT_TEXT_COLOR, MARKER_DEFAULT_PRESET } from '../config/ainzRules'
 import type { DialogueItem, MarkerType, PageChunk } from '../types'
 
 export interface ParsedSegment {
@@ -101,10 +102,13 @@ export function buildDialogue(originalInput: string, replaceInput: string): Dial
     replaceText: r[i]?.cleanText ?? '',
     box: { x: 0, y: 0, w: 0, h: 0 },
     isPlaced: false,
+    styleId: MARKER_DEFAULT_PRESET[seg.markerType],
+    fontId: '',
+    lineHeight: 0,
     fontSize: 0,
     align: 'center',
-    color: '#000000',
-    stroke: 'none',
+    color: DEFAULT_TEXT_COLOR,
+    stroke: 'auto',
     patchColor: null,
   }))
 }

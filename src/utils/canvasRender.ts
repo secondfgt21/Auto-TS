@@ -1,6 +1,18 @@
+import { AINZ_FONTS, EDGE_FILL, MIN_FONT, resolveStyle, type ResolvedStyle } from '../config/ainzRules'
 import type { InpaintStroke, DialogueItem } from '../types'
 
-export const FONT_FAMILY = '"Comic Sans MS", "Comic Neue", "Segoe UI", Arial, sans-serif'
+const FALLBACK_FONT = '"Comic Neue", "Segoe UI", Arial, sans-serif'
+
+/** Tunggu font kustom benar-benar termuat sebelum menggambar ke kanvas. */
+export async function ensureFonts(): Promise<void> {
+  if (!('fonts' in document)) return
+  await Promise.all(
+    AINZ_FONTS.map((f) =>
+      Promise.all([document.fonts.load(`24px "${f.family}"`), document.fonts.load(`italic bold 24px "${f.family}"`)]).catch(() => undefined),
+    ),
+  )
+  await document.fonts.ready
+}
 
 /** Ambil warna dominan dari cincin tepi kotak (median per kanal). */
 export function sampleDominantColor(img: HTMLImageElement, x: number, y: number, w: number, h: number): string {
@@ -70,6 +82,10 @@ function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxW: number): s
   return out
 }
 
+function fontString(st: ResolvedStyle, size: number): string {
+  return `${st.italic ? 'italic ' : ''}${st.bold ? 'bold ' : ''}${size}px "${st.family}", ${FALLBACK_FONT}`
+}
+
 /** Cari ukuran font terbesar agar teks muat di dalam kotak. */
 export function fitText(
   ctx: CanvasRenderingContext2D,
@@ -77,26 +93,25 @@ export function fitText(
   w: number,
   h: number,
   maxSize: number,
+  st: ResolvedStyle,
 ): { size: number; lines: string[] } {
-  const innerW = Math.max(4, w * 0.92)
-  const innerH = Math.max(4, h * 0.92)
-  let lo = 6
-  let hi = Math.max(6, maxSize)
-  let best = { size: lo, lines: [text] }
-  for (let i = 0; i < 12 && lo <= hi; i++) {
+  const innerW = Math.max(4, (w * EDGE_FILL) / st.hScale)
+  const innerH = Math.max(4, h * EDGE_FILL)
+  let lo = MIN_FONT
+  let hi = Math.max(MIN_FONT, Math.floor(maxSize))
+  let best = { size: MIN_FONT, lines: [text] }
+  while (lo <= hi) {
     const mid = Math.floor((lo + hi) / 2)
-    ctx.font = `bold ${mid}px ${FONT_FAMILY}`
+    ctx.font = fontString(st, mid)
     const lines = wrapLines(ctx, text, innerW)
-    const fits = lines.length * mid * 1.15 <= innerH && lines.every((l) => ctx.measureText(l).width <= innerW)
+    const fits = lines.length * mid * st.lineHeight <= innerH && lines.every((l) => ctx.measureText(l).width <= innerW)
     if (fits) {
       best = { size: mid, lines }
       lo = mid + 1
     } else hi = mid - 1
   }
-  if (best.lines.length === 1 && best.lines[0] === text) {
-    ctx.font = `bold ${best.size}px ${FONT_FAMILY}`
-    best.lines = wrapLines(ctx, text, innerW)
-  }
+  ctx.font = fontString(st, best.size)
+  best.lines = wrapLines(ctx, text, innerW)
   return best
 }
 
@@ -125,38 +140,45 @@ export function drawPatch(ctx: CanvasRenderingContext2D, it: DialogueItem) {
 
 export function drawText(ctx: CanvasRenderingContext2D, it: DialogueItem) {
   if (!it.isPlaced || !it.replaceText.trim()) return
-  const scale = it.markerType === 'small' ? 0.7 : 1
-  const maxSize = it.fontSize > 0 ? it.fontSize : it.box.h
-  const { size, lines } = it.fontSize > 0
-    ? (() => {
-        ctx.font = `bold ${it.fontSize}px ${FONT_FAMILY}`
-        return { size: it.fontSize, lines: wrapLines(ctx, it.replaceText, it.box.w * 0.96) }
-      })()
-    : (() => {
-        const f = fitText(ctx, it.replaceText, it.box.w, it.box.h, maxSize)
-        const s = Math.max(6, Math.floor(f.size * scale))
-        ctx.font = `bold ${s}px ${FONT_FAMILY}`
-        return { size: s, lines: wrapLines(ctx, it.replaceText, it.box.w * 0.92) }
-      })()
-  ctx.font = `bold ${size}px ${FONT_FAMILY}`
+  const st = resolveStyle(it)
+  const text = st.caps ? it.replaceText.toUpperCase() : it.replaceText
+  const { x, y, w, h } = it.box
+  let size: number
+  let lines: string[]
+  if (it.fontSize > 0) {
+    size = it.fontSize
+    ctx.font = fontString(st, size)
+    lines = wrapLines(ctx, text, (w * EDGE_FILL) / st.hScale)
+  } else {
+    const cap = h * Math.min(1, st.refSize / 35 + 0.3)
+    const f = fitText(ctx, text, w, h, cap, st)
+    size = Math.max(MIN_FONT, Math.floor(f.size * st.sizeScale))
+    ctx.font = fontString(st, size)
+    lines = wrapLines(ctx, text, (w * EDGE_FILL) / st.hScale)
+  }
+  ctx.save()
   ctx.textBaseline = 'middle'
   ctx.textAlign = it.align
   ctx.lineJoin = 'round'
-  const lh = size * 1.15
-  const startY = it.box.y + it.box.h / 2 - ((lines.length - 1) * lh) / 2
-  const tx = it.align === 'center' ? it.box.x + it.box.w / 2 : it.box.x + it.box.w * 0.04
-  const strokeMode = it.stroke !== 'none' ? it.stroke : it.markerType === 'outside' ? 'auto' : 'none'
+  const lh = size * st.lineHeight
+  const cy = y + h / 2
+  const startY = cy - ((lines.length - 1) * lh) / 2
+  const cx = it.align === 'center' ? x + w / 2 : x + w * 0.04
+  // skala horizontal terhadap titik tengah kotak
+  ctx.translate(cx, 0)
+  ctx.scale(st.hScale, 1)
+  const tx = 0
   lines.forEach((l, i) => {
     const ty = startY + i * lh
-    if (strokeMode !== 'none') {
-      ctx.lineWidth = Math.max(2, size * 0.18)
-      ctx.strokeStyle =
-        strokeMode === 'auto' ? (it.color.toLowerCase() === '#ffffff' ? '#000000' : '#ffffff') : strokeMode
+    if (st.strokeEm > 0) {
+      ctx.lineWidth = Math.max(1.5, size * st.strokeEm)
+      ctx.strokeStyle = st.strokeColor
       ctx.strokeText(l, tx, ty)
     }
     ctx.fillStyle = it.color
     ctx.fillText(l, tx, ty)
   })
+  ctx.restore()
 }
 
 export function drawStrokes(ctx: CanvasRenderingContext2D, strokes: InpaintStroke[]) {
@@ -196,7 +218,8 @@ export function renderScene(
   items.forEach((it) => drawText(ctx, it))
 }
 
-export function downloadHD(img: HTMLImageElement, items: DialogueItem[], strokes: InpaintStroke[], name = 'chisaweb') {
+export async function downloadHD(img: HTMLImageElement, items: DialogueItem[], strokes: InpaintStroke[], name = 'chisaweb') {
+  await ensureFonts()
   const c = document.createElement('canvas')
   c.width = img.naturalWidth
   c.height = img.naturalHeight

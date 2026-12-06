@@ -41,7 +41,7 @@ export default function App() {
       buildDialogue(origPageText, replPageText).map((n) => {
         const old = prev[n.index]
         if (old && old.originalText === n.originalText && old.markerType === n.markerType) {
-          return { ...n, id: old.id, box: old.box, isPlaced: old.isPlaced, patchColor: old.patchColor, fontSize: old.fontSize, align: old.align, color: old.color, stroke: old.stroke }
+          return { ...n, id: old.id, box: old.box, isPlaced: old.isPlaced, patchColor: old.patchColor, styleId: old.styleId, fontId: old.fontId, lineHeight: old.lineHeight, fontSize: old.fontSize, align: old.align, color: old.color, stroke: old.stroke }
         }
         return n
       }),
@@ -105,7 +105,6 @@ export default function App() {
       box,
       isPlaced: true,
       patchColor: color,
-      stroke: next.markerType === 'outside' ? 'white' : 'none',
     })
     setSelectedId(next.id)
     if (items.filter((i) => !i.isPlaced).length <= 1) {
@@ -126,10 +125,13 @@ export default function App() {
       replaceText: 'Teks baru',
       box: { x: (image.naturalWidth - w) / 2, y: (image.naturalHeight - h) / 2, w, h },
       isPlaced: true,
+      styleId: 'biasa',
+      fontId: '',
+      lineHeight: 0,
       fontSize: 0,
       align: 'center',
       color: '#000000',
-      stroke: 'none',
+      stroke: 'auto',
       patchColor: null,
     }
     setItems((prev) => [...prev, it])
