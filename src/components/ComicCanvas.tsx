@@ -40,14 +40,28 @@ type Drag =
   | { kind: 'pan'; sx: number; sy: number; px: number; py: number; moved: boolean; hitId: string | null }
   | { kind: 'move'; id: string; sx: number; sy: number; ix: number; iy: number }
   | { kind: 'resize'; id: string; sx: number; sy: number; iw: number; ih: number }
+  | { kind: 'rotate'; id: string; cx: number; cy: number; startAngle: number; startRot: number }
   | { kind: 'brush' }
   | { kind: 'stamp'; sx: number; sy: number; cx: number; cy: number }
   | { kind: 'tap'; sx: number; sy: number; cx: number; cy: number }
   | null
 
 const HANDLE = 28 // piksel layar
+const ROT_GAP = 30 // jarak pegangan putar di atas tepi atas kotak (piksel layar)
 const MAX_REL = 10 // skala maksimum relatif terhadap fit-lebar
 const MIN_REL = 0.5
+
+/** Ubah titik koordinat gambar ke koordinat lokal kotak (memperhitungkan rotasi kotak). */
+function toLocalPoint(pt: { x: number; y: number }, box: Box, rotationDeg: number) {
+  const cx = box.x + box.w / 2
+  const cy = box.y + box.h / 2
+  const rad = (-(rotationDeg || 0) * Math.PI) / 180
+  const dx = pt.x - cx
+  const dy = pt.y - cy
+  const cos = Math.cos(rad)
+  const sin = Math.sin(rad)
+  return { x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos }
+}
 
 const ComicCanvas = forwardRef<ComicCanvasHandle, Props>(function ComicCanvas(p, ref) {
   const { image, items, strokes, selectedId, showOriginal, tool } = p
@@ -195,14 +209,76 @@ const ComicCanvas = forwardRef<ComicCanvasHandle, Props>(function ComicCanvas(p,
     }
     const sel = !showOriginal && tool === 'select' ? items.find((i) => i.id === selectedId && i.isPlaced) : undefined
     if (sel) {
+      const { x, y, w, h } = sel.box
+      const cx = x + w / 2
+      const cy = y + h / 2
+      const rot = ((sel.rotation ?? 0) * Math.PI) / 180
+      ctx.save()
+      ctx.translate(cx, cy)
+      if (rot !== 0) ctx.rotate(rot)
+      ctx.translate(-cx, -cy)
+
       ctx.strokeStyle = '#818cf8'
       ctx.lineWidth = 2 / scale
       ctx.setLineDash([6 / scale, 4 / scale])
-      ctx.strokeRect(sel.box.x, sel.box.y, sel.box.w, sel.box.h)
+      ctx.strokeRect(x, y, w, h)
       ctx.setLineDash([])
+
+      // Pegangan resize kanan bawah
       const hs = HANDLE / scale / 1.6
       ctx.fillStyle = '#6366f1'
-      ctx.fillRect(sel.box.x + sel.box.w - hs / 2, sel.box.y + sel.box.h - hs / 2, hs, hs)
+      ctx.fillRect(x + w - hs / 2, y + h - hs / 2, hs, hs)
+
+      // Pegangan putar melingkar (↻) tepat di atas garis tengah atas kotak
+      const gap = ROT_GAP / scale
+      const rRadius = (HANDLE * 0.46) / scale
+      const hx = cx
+      const hy = y - gap
+      ctx.strokeStyle = '#818cf8'
+      ctx.lineWidth = 2 / scale
+      ctx.beginPath()
+      ctx.moveTo(cx, y)
+      ctx.lineTo(hx, hy + rRadius)
+      ctx.stroke()
+
+      ctx.beginPath()
+      ctx.arc(hx, hy, rRadius, 0, Math.PI * 2)
+      ctx.fillStyle = dragRef.current?.kind === 'rotate' ? '#7c3aed' : '#4f46e5'
+      ctx.fill()
+      ctx.lineWidth = 1.8 / scale
+      ctx.strokeStyle = '#e0e7ff'
+      ctx.stroke()
+
+      ctx.fillStyle = '#ffffff'
+      ctx.font = `bold ${(14 / scale).toFixed(2)}px sans-serif`
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText('↻', hx, hy + 0.5 / scale)
+
+      // Indikator derajat secara live saat diputar atau saat kotak miring
+      const deg = Math.round(sel.rotation ?? 0)
+      if (dragRef.current?.kind === 'rotate' || deg !== 0) {
+        const label = deg > 0 ? `+${deg}°` : `${deg}°`
+        const fs = 12 / scale
+        ctx.font = `bold ${fs.toFixed(2)}px sans-serif`
+        const tw = ctx.measureText(label).width
+        const padX = 6 / scale
+        const bh = 18 / scale
+        const bw = tw + padX * 2
+        const bx = hx - bw / 2
+        const by = hy - rRadius - bh - 5 / scale
+        ctx.fillStyle = 'rgba(24, 24, 27, 0.92)'
+        ctx.strokeStyle = '#818cf8'
+        ctx.lineWidth = 1.2 / scale
+        ctx.beginPath()
+        ctx.rect(bx, by, bw, bh)
+        ctx.fill()
+        ctx.stroke()
+        ctx.fillStyle = '#e0e7ff'
+        ctx.fillText(label, hx, by + bh / 2)
+      }
+
+      ctx.restore()
     }
   }, [image, items, strokes, showOriginal, selectedId, tool, scale, fontsReady])
 
@@ -266,11 +342,27 @@ const ComicCanvas = forwardRef<ComicCanvasHandle, Props>(function ComicCanvas(p,
     if (sel) {
       const hs = HANDLE / v.scale
       const b = sel.box
-      if (pt.x >= b.x + b.w - hs && pt.x <= b.x + b.w + hs / 2 && pt.y >= b.y + b.h - hs && pt.y <= b.y + b.h + hs / 2) {
+      const loc = toLocalPoint(pt, b, sel.rotation ?? 0)
+      const cx = b.x + b.w / 2
+      const cy = b.y + b.h / 2
+      const rotHandleY = b.y - ROT_GAP / v.scale
+      // Cek sentuhan pada handle putar melingkar (↻)
+      if (Math.hypot(loc.x - cx, loc.y - rotHandleY) <= hs * 0.85) {
+        const startAngle = (Math.atan2(pt.y - cy, pt.x - cx) * 180) / Math.PI
+        dragRef.current = { kind: 'rotate', id: sel.id, cx, cy, startAngle, startRot: sel.rotation ?? 0 }
+        draw()
+        return
+      }
+      if (
+        loc.x >= b.x + b.w - hs &&
+        loc.x <= b.x + b.w + hs / 2 &&
+        loc.y >= b.y + b.h - hs &&
+        loc.y <= b.y + b.h + hs / 2
+      ) {
         dragRef.current = { kind: 'resize', id: sel.id, sx: pt.x, sy: pt.y, iw: b.w, ih: b.h }
         return
       }
-      if (pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h) {
+      if (loc.x >= b.x && loc.x <= b.x + b.w && loc.y >= b.y && loc.y <= b.y + b.h) {
         dragRef.current = { kind: 'move', id: sel.id, sx: pt.x, sy: pt.y, ix: b.x, iy: b.y }
         return
       }
@@ -278,7 +370,10 @@ const ComicCanvas = forwardRef<ComicCanvasHandle, Props>(function ComicCanvas(p,
     const hit = [...items]
       .reverse()
       .filter((i) => i.isPlaced)
-      .find((i) => pt.x >= i.box.x && pt.x <= i.box.x + i.box.w && pt.y >= i.box.y && pt.y <= i.box.y + i.box.h)
+      .find((i) => {
+        const loc = toLocalPoint(pt, i.box, i.rotation ?? 0)
+        return loc.x >= i.box.x && loc.x <= i.box.x + i.box.w && loc.y >= i.box.y && loc.y <= i.box.y + i.box.h
+      })
     // Satu jari pada area lain = geser gambar; ketukan singkat memilih kotak
     dragRef.current = { kind: 'pan', sx: e.clientX, sy: e.clientY, px: v.x, py: v.y, moved: false, hitId: hit?.id ?? null }
     velocity.current = { vx: 0, vy: 0, t: performance.now() }
@@ -337,6 +432,15 @@ const ComicCanvas = forwardRef<ComicCanvasHandle, Props>(function ComicCanvas(p,
             : i,
         ),
       )
+    } else if (d.kind === 'rotate') {
+      const pt = toImage(e.clientX, e.clientY)
+      const angle = (Math.atan2(pt.y - d.cy, pt.x - d.cx) * 180) / Math.PI
+      let deg = d.startRot + (angle - d.startAngle)
+      while (deg > 180) deg -= 360
+      while (deg < -180) deg += 360
+      // Snap otomatis ke 0° jika mendekati ±2°
+      const snapped = Math.abs(deg) <= 2 ? 0 : Math.round(deg)
+      p.onItemsChange(items.map((i) => (i.id === d.id ? { ...i, rotation: snapped } : i)))
     }
   }
 
@@ -391,6 +495,10 @@ const ComicCanvas = forwardRef<ComicCanvasHandle, Props>(function ComicCanvas(p,
       draw()
     } else if (d?.kind === 'tap') {
       if (Math.hypot(e.clientX - d.cx, e.clientY - d.cy) < 14) p.onCleanTap(d.sx, d.sy)
+    } else if (d?.kind === 'rotate') {
+      dragRef.current = null
+      draw()
+      return
     } else if (d?.kind === 'pan') {
       if (!d.moved) p.onSelect(d.hitId)
       else startInertia()

@@ -35,6 +35,8 @@ export interface DialogueItem {
   stroke: 'auto' | 'none' | 'white' | 'black'
   /** Warna tambalan penutup teks lama */
   patchColor: string | null
+  /** Kemiringan teks dalam derajat (-45 hingga +45, default 0) */
+  rotation: number
 }
 
 export interface InpaintStroke {

@@ -131,6 +131,7 @@ export function buildDialogue(originalInput: string, replaceInput: string): Dial
     color: DEFAULT_TEXT_COLOR,
     stroke: 'auto',
     patchColor: null,
+    rotation: 0,
   }))
 }
 

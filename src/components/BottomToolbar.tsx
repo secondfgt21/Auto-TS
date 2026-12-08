@@ -346,6 +346,49 @@ export default function BottomToolbar(p: ToolbarProps) {
                     className="w-full accent-indigo-500"
                   />
                 </label>
+                <div className="space-y-1.5 rounded-lg border border-zinc-800 bg-zinc-950 p-2">
+                  <div className="flex items-center justify-between text-xs text-zinc-400">
+                    <span>Kemiringan / Rotasi</span>
+                    <span className="font-semibold text-indigo-300">
+                      {(sel.rotation ?? 0) > 0 ? `+${sel.rotation}°` : `${sel.rotation ?? 0}°`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-45}
+                    max={45}
+                    step={1}
+                    value={Math.max(-45, Math.min(45, Math.round(sel.rotation ?? 0)))}
+                    onChange={(e) => p.onItemChange(sel.id, { rotation: parseInt(e.target.value, 10) })}
+                    className="w-full accent-indigo-500"
+                  />
+                  <div className="grid grid-cols-5 gap-1">
+                    {(
+                      [
+                        [-5, '-5°'],
+                        [-1, '-1°'],
+                        [0, '0° (Lurus)'],
+                        [1, '+1°'],
+                        [5, '+5°'],
+                      ] as const
+                    ).map(([delta, label]) => (
+                      <button
+                        key={label}
+                        onClick={() =>
+                          p.onItemChange(sel.id, {
+                            rotation:
+                              delta === 0 ? 0 : Math.max(-180, Math.min(180, Math.round((sel.rotation ?? 0) + delta))),
+                          })
+                        }
+                        className={`rounded-md px-1 py-1.5 text-[11px] font-medium active:scale-95 ${
+                          delta === 0 && (sel.rotation ?? 0) === 0 ? 'bg-indigo-600 text-white' : 'bg-zinc-800 text-zinc-200'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <div className="grid grid-cols-2 gap-2">
                   {(['center', 'left'] as const).map((a) => (
                     <button

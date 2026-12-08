@@ -148,3 +148,98 @@ export function expandInterior(img: HTMLImageElement, text: Box): { box: Box; co
   const y1 = Math.max(box.y + box.h, text.y + text.h)
   return { box: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, color: rgb(bg) }
 }
+
+export interface BubbleCandidate {
+  box: Box
+  kind: 'light' | 'dark'
+  bgColor: string
+}
+
+/**
+ * Cari area kandidat balon terang (putih/krem) dan kotak gelap (narasi/sistem) di seluruh halaman
+ * yang memiliki huruf kontras di dalamnya, untuk dipindai ulang pada OCR Pass 2 (upscale 2.5x).
+ */
+export function detectBubbleCandidates(img: HTMLImageElement, maxCandidates = 28): BubbleCandidate[] {
+  const px = readPixels(img)
+  if (!px) return []
+  const { W, H, data } = px
+  if (W < 60 || H < 60) return []
+
+  const stepX = Math.max(20, Math.round(W / 18))
+  const stepY = Math.max(24, Math.round(Math.min(H, 1400) / 22))
+  const minW = Math.max(36, W * 0.055)
+  const minH = Math.max(24, Math.min(W, H) * 0.03)
+  const maxW = W * 0.72
+  const maxH = Math.min(H * 0.42, W * 1.1)
+
+  const overlapRatio = (a: Box, b: Box) => {
+    const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)
+    const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)
+    if (ox <= 0 || oy <= 0) return 0
+    return (ox * oy) / Math.max(1, Math.min(a.w * a.h, b.w * b.h))
+  }
+
+  const found: { box: Box; kind: 'light' | 'dark'; bgColor: string; inkRatio: number }[] = []
+
+  for (let sy = Math.round(stepY * 0.6); sy < H - 12; sy += stepY) {
+    for (let sx = Math.round(stepX * 0.6); sx < W - 12; sx += stepX) {
+      // Lewati bila titik sudah berada di dalam kandidat yang ditemukan
+      if (found.some((f) => sx >= f.box.x && sx <= f.box.x + f.box.w && sy >= f.box.y && sy <= f.box.y + f.box.h)) {
+        continue
+      }
+      const idx = (sy * W + sx) * 4
+      const r = data[idx]
+      const g = data[idx + 1]
+      const b = data[idx + 2]
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b
+      const sat = Math.max(r, g, b) - Math.min(r, g, b)
+
+      // Balon terang (putih/krem, saturasi rendah) atau kotak narasi gelap
+      const isLight = lum >= 218 && sat <= 42
+      const isDark = lum <= 48 && sat <= 48
+      if (!isLight && !isDark) continue
+
+      const bg = dominantColor(px, sx - 10, sy - 10, sx + 10, sy + 10)
+      const bgLum = 0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2]
+      const kind: 'light' | 'dark' | null = bgLum >= 210 ? 'light' : bgLum <= 55 ? 'dark' : null
+      if (!kind) continue
+
+      const grown = grow(px, bg, { x: sx, y: sy, w: 0, h: 0 }, maxW, maxH)
+      if (grown.w < minW || grown.h < minH) continue
+      // Hindari margin latar putih halaman penuh di pinggir kiri/kanan atau pemisah panel panjang
+      if (grown.w > W * 0.88 && (grown.y <= 4 || grown.y + grown.h >= H - 4)) continue
+      if (grown.w / grown.h > 14 || grown.h / grown.w > 8) continue
+
+      // Periksa apakah interior punya piksel huruf kontras (agar balon kosong / gutter panel diabaikan)
+      const ix0 = Math.max(0, Math.floor(grown.x + grown.w * 0.1))
+      const iy0 = Math.max(0, Math.floor(grown.y + grown.h * 0.1))
+      const ix1 = Math.min(W - 1, Math.ceil(grown.x + grown.w * 0.9))
+      const iy1 = Math.min(H - 1, Math.ceil(grown.y + grown.h * 0.9))
+      let contrast = 0
+      let samples = 0
+      for (let py = iy0; py <= iy1; py += 2) {
+        for (let qx = ix0; qx <= ix1; qx += 2) {
+          samples++
+          const pi = (py * W + qx) * 4
+          const pLum = 0.299 * data[pi] + 0.587 * data[pi + 1] + 0.114 * data[pi + 2]
+          if (kind === 'light' ? bgLum - pLum > 70 : pLum - bgLum > 75) contrast++
+        }
+      }
+      if (samples === 0) continue
+      const inkRatio = contrast / samples
+      // Huruf dalam balon umumnya mengisi ~0.6% s/d 42% area interior
+      if (inkRatio < 0.005 || inkRatio > 0.45) continue
+
+      if (found.some((f) => overlapRatio(f.box, grown) > 0.55)) continue
+      found.push({ box: grown, kind, bgColor: rgb(bg), inkRatio })
+    }
+  }
+
+  // Urutkan dari atas ke bawah, prioritaskan kandidat dengan kepadatan teks wajar bila melebihi batas
+  if (found.length > maxCandidates) {
+    found.sort((a, b) => Math.abs(a.inkRatio - 0.08) - Math.abs(b.inkRatio - 0.08))
+    found.length = maxCandidates
+  }
+  found.sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x)
+  return found.map(({ box, kind, bgColor }) => ({ box, kind, bgColor }))
+}

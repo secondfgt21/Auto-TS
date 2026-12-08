@@ -108,6 +108,7 @@ export default function App() {
               align: prevItem.align,
               color: prevItem.color,
               stroke: prevItem.stroke,
+              rotation: prevItem.rotation ?? 0,
             }
           }
           return n
@@ -261,6 +262,7 @@ export default function App() {
     color: '#000000',
     stroke: 'auto',
     patchColor: null,
+    rotation: 0,
     ...partial,
   })
 

@@ -128,14 +128,25 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 
 export function drawPatch(ctx: CanvasRenderingContext2D, it: DialogueItem) {
   if (!it.isPlaced || !it.patchColor) return
-  ctx.fillStyle = it.patchColor
+  const { x, y, w, h } = it.box
   const grow = it.cleanOnly ? 0 : 2
+  const rot = ((it.rotation ?? 0) * Math.PI) / 180
+  ctx.save()
+  if (rot !== 0) {
+    const cx = x + w / 2
+    const cy = y + h / 2
+    ctx.translate(cx, cy)
+    ctx.rotate(rot)
+    ctx.translate(-cx, -cy)
+  }
+  ctx.fillStyle = it.patchColor
   if (it.markerType === 'bubble' || it.markerType === 'small') {
-    roundRect(ctx, it.box.x - grow, it.box.y - grow, it.box.w + grow * 2, it.box.h + grow * 2, Math.min(it.box.w, it.box.h) * 0.3)
+    roundRect(ctx, x - grow, y - grow, w + grow * 2, h + grow * 2, Math.min(w, h) * 0.3)
     ctx.fill()
   } else {
-    ctx.fillRect(it.box.x - grow, it.box.y - grow, it.box.w + grow * 2, it.box.h + grow * 2)
+    ctx.fillRect(x - grow, y - grow, w + grow * 2, h + grow * 2)
   }
+  ctx.restore()
 }
 
 export function drawText(ctx: CanvasRenderingContext2D, it: DialogueItem) {
@@ -161,22 +172,24 @@ export function drawText(ctx: CanvasRenderingContext2D, it: DialogueItem) {
   ctx.textAlign = it.align
   ctx.lineJoin = 'round'
   const lh = size * st.lineHeight
+  const cx = x + w / 2
   const cy = y + h / 2
-  const startY = cy - ((lines.length - 1) * lh) / 2
-  const cx = it.align === 'center' ? x + w / 2 : x + w * 0.04
-  // skala horizontal terhadap titik tengah kotak
-  ctx.translate(cx, 0)
+  const rot = ((it.rotation ?? 0) * Math.PI) / 180
+  ctx.translate(cx, cy)
+  if (rot !== 0) ctx.rotate(rot)
+  const anchorOffsetX = it.align === 'center' ? 0 : -w / 2 + w * 0.04
+  ctx.translate(anchorOffsetX, 0)
   ctx.scale(st.hScale, 1)
-  const tx = 0
+  const startY = -((lines.length - 1) * lh) / 2
   lines.forEach((l, i) => {
     const ty = startY + i * lh
     if (st.strokeEm > 0) {
       ctx.lineWidth = Math.max(1.5, size * st.strokeEm)
       ctx.strokeStyle = st.strokeColor
-      ctx.strokeText(l, tx, ty)
+      ctx.strokeText(l, 0, ty)
     }
     ctx.fillStyle = it.color
-    ctx.fillText(l, tx, ty)
+    ctx.fillText(l, 0, ty)
   })
   ctx.restore()
 }
